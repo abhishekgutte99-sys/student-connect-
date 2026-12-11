@@ -1,0 +1,55 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (request.auth.token.phone_number != null && request.auth.token.phone_number is string)
+      );
+    }
+
+    function isValidImage() {
+      return request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
+    }
+
+    function isValidDocument() {
+      return request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && (
+          request.resource.contentType == 'application/pdf' ||
+          request.resource.contentType == 'text/plain' ||
+          request.resource.contentType == 'application/msword' ||
+          request.resource.contentType == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        );
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Student submission images: stored under submissions/{uid}/{submissionId}/images/{fileName}
+    match /submissions/{uid}/{submissionId}/images/{fileName} {
+      allow read: if isSignedIn();
+      allow create: if isVerifiedUser()
+        && request.auth.uid == uid
+        && isValidImage();
+      allow update, delete: if false;
+    }
+
+    // Student submission documents: stored under submissions/{uid}/{submissionId}/documents/{fileName}
+    match /submissions/{uid}/{submissionId}/documents/{fileName} {
+      allow read: if isSignedIn();
+      allow create: if isVerifiedUser()
+        && request.auth.uid == uid
+        && isValidDocument();
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,487 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // =========================================================================
+    // Global Safety Net (Default Deny)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive & Identity Helpers
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (
+          request.auth.token.phone_number != null &&
+          request.auth.token.phone_number is string &&
+          request.auth.token.phone_number.size() >= 7
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email != null &&
+          request.auth.token.email == 'abhishekgutte99@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isNotSuspended() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalHttpsUrl(data, field, maxLen) {
+      return !(field in data) || (
+        data[field] is string &&
+        data[field].size() <= maxLen &&
+        (data[field].size() == 0 || data[field].matches('^https://.*$'))
+      );
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // =========================================================================
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'authProvider', 'role', 'status',
+          'profileCompleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phoneNumber', 'studentIdNumber',
+          'department', 'yearOfStudy', 'bio', 'photoURL', 'authProvider',
+          'role', 'status', 'profileCompleted', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isOptionalString(data, 'email', 254) &&
+        isOptionalString(data, 'phoneNumber', 32) &&
+        isOptionalString(data, 'studentIdNumber', 40) &&
+        isOptionalString(data, 'department', 100) &&
+        isOptionalString(data, 'yearOfStudy', 40) &&
+        isOptionalString(data, 'bio', 400) &&
+        isOptionalHttpsUrl(data, 'photoURL', 1000) &&
+        data.authProvider in ['google', 'phone'] &&
+        data.role in ['student', 'admin'] &&
+        data.status in ['active', 'suspended'] &&
+        data.profileCompleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRegistry(data) {
+      return data.keys().hasAll(['uid', 'label', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'label', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 120 &&
+        isOptionalString(data, 'email', 254) &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'submissionCode', 'studentUid', 'studentName', 'title', 'category',
+          'description', 'visibility', 'status', 'replyCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'submissionCode', 'studentUid', 'studentName', 'title', 'category',
+          'description', 'visibility', 'status', 'imageUrl', 'imageName',
+          'documentUrl', 'documentName', 'adminNotes', 'replyCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.submissionCode is string && data.submissionCode.size() >= 4 && data.submissionCode.size() <= 32 &&
+        data.submissionCode.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.studentUid) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        data.category in [
+          'idea', 'suggestion', 'complaint', 'question', 'campus_info',
+          'event_proposal', 'technical_issue', 'feedback', 'other'
+        ] &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 5000 &&
+        data.visibility in ['private', 'public'] &&
+        data.status in ['submitted', 'under_review', 'approved', 'rejected', 'resolved', 'archived'] &&
+        isOptionalHttpsUrl(data, 'imageUrl', 1000) &&
+        isOptionalString(data, 'imageName', 200) &&
+        isOptionalHttpsUrl(data, 'documentUrl', 1000) &&
+        isOptionalString(data, 'documentName', 200) &&
+        isOptionalString(data, 'adminNotes', 2000) &&
+        data.replyCount is int && data.replyCount >= 0 && data.replyCount <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReply(data) {
+      return data.keys().hasAll([
+          'submissionId', 'studentUid', 'authorUid', 'authorName',
+          'authorRole', 'message', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'submissionId', 'studentUid', 'authorUid', 'authorName',
+          'authorRole', 'message', 'createdAt'
+        ]) &&
+        isValidId(data.submissionId) &&
+        isValidId(data.studentUid) &&
+        isValidId(data.authorUid) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+        data.authorRole in ['student', 'admin'] &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 3000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'recipientUid', 'recipientRole', 'type', 'title', 'message', 'read', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'recipientUid', 'recipientRole', 'type', 'title', 'message',
+          'submissionId', 'read', 'createdAt'
+        ]) &&
+        isValidId(data.recipientUid) &&
+        data.recipientRole in ['student', 'admin'] &&
+        data.type in [
+          'submission_received', 'admin_reply', 'student_reply', 'status_changed',
+          'submission_approved', 'submission_rejected', 'new_submission', 'announcement'
+        ] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        isOptionalString(data, 'submissionId', 128) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'title', 'content', 'category', 'pinned', 'published',
+          'authorUid', 'authorName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'content', 'category', 'pinned', 'published',
+          'authorUid', 'authorName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        data.content is string && data.content.size() >= 10 && data.content.size() <= 5000 &&
+        data.category in ['general', 'academic', 'event', 'policy', 'urgent'] &&
+        data.pinned is bool &&
+        data.published is bool &&
+        isValidId(data.authorUid) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'actorUid', 'actorName', 'action', 'targetType', 'targetId', 'summary', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'actorUid', 'actorName', 'action', 'targetType', 'targetId', 'summary', 'createdAt'
+        ]) &&
+        isValidId(data.actorUid) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.action in [
+          'submission_edited', 'submission_approved', 'submission_rejected',
+          'submission_archived', 'submission_status_changed', 'submission_deleted',
+          'admin_replied', 'announcement_created', 'announcement_updated',
+          'announcement_deleted', 'user_suspended', 'user_reactivated',
+          'admin_added', 'admin_removed'
+        ] &&
+        data.targetType in ['submission', 'announcement', 'user', 'admin'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 400 &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection: /users/{userId} (PII Isolated)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().status == 'active'
+        && (incoming().role == 'student' || isAdmin());
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin manages student account status or metadata
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'role', 'displayName', 'department', 'yearOfStudy',
+              'studentIdNumber', 'bio', 'photoURL', 'profileCompleted', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Student updates own editable profile fields (cannot touch role or status)
+          (
+            isOwner(userId) &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'studentIdNumber', 'department', 'yearOfStudy',
+              'bio', 'photoURL', 'profileCompleted', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // Collection: /admins/{adminId} (Verified Administrator UID Registry)
+    // =========================================================================
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdminRegistry(incoming())
+        && incoming().uid == adminId
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // =========================================================================
+    // Collection: /submissions/{submissionId}
+    // =========================================================================
+    match /submissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId) && (
+        isAdmin() ||
+        existing().studentUid == request.auth.uid ||
+        (existing().visibility == 'public' && existing().status == 'approved')
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.studentUid == request.auth.uid ||
+        (resource.data.visibility == 'public' && resource.data.status == 'approved')
+      );
+
+      // Students can create their own submissions; cannot pre-approve or attach admin notes
+      allow create: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().studentUid == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().replyCount == 0
+        && !('adminNotes' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isNotSuspended();
+
+      // Students CANNOT edit submissions. Only verified administrators can edit/moderate.
+      allow update: if isSignedIn()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().studentUid == existing().studentUid
+        && incoming().submissionCode == existing().submissionCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin moderation, status change, content edit, or archive override
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'description', 'visibility', 'status',
+              'adminNotes', 'replyCount', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(submissionId) && isAdmin();
+    }
+
+    // =========================================================================
+    // Collection: /replies/{replyId}
+    // =========================================================================
+    match /replies/{replyId} {
+      allow get: if isSignedIn() && isValidId(replyId) && (
+        isAdmin() ||
+        existing().studentUid == request.auth.uid
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.studentUid == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(replyId)
+        && isValidReply(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/submissions/$(incoming().submissionId))
+        && incoming().studentUid == get(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.studentUid
+        && (
+          (isAdmin() && incoming().authorRole == 'admin') ||
+          (
+            incoming().authorRole == 'student' &&
+            incoming().studentUid == request.auth.uid &&
+            get(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.status != 'archived' &&
+            isNotSuspended()
+          )
+        );
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(replyId) && isAdmin();
+    }
+
+    // =========================================================================
+    // Collection: /notifications/{notificationId}
+    // =========================================================================
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        (existing().recipientRole == 'student' && existing().recipientUid == request.auth.uid) ||
+        (isAdmin() && existing().recipientRole == 'admin')
+      );
+
+      allow list: if isSignedIn() && (
+        (resource.data.recipientRole == 'student' && resource.data.recipientUid == request.auth.uid) ||
+        (isAdmin() && resource.data.recipientRole == 'admin')
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().read == false
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isNotSuspended() &&
+            'submissionId' in incoming() &&
+            isValidId(incoming().submissionId) &&
+            exists(/databases/$(database)/documents/submissions/$(incoming().submissionId)) &&
+            get(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.studentUid == request.auth.uid &&
+            (
+              (
+                incoming().recipientRole == 'student' &&
+                incoming().recipientUid == request.auth.uid &&
+                incoming().type == 'submission_received'
+              ) ||
+              (
+                incoming().recipientRole == 'admin' &&
+                incoming().recipientUid == 'ADMIN_INBOX' &&
+                incoming().type in ['new_submission', 'student_reply']
+              )
+            )
+          )
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().recipientRole == existing().recipientRole
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && incoming().read == true
+        && (
+          (existing().recipientRole == 'student' && existing().recipientUid == request.auth.uid) ||
+          (isAdmin() && existing().recipientRole == 'admin')
+        );
+
+      allow delete: if isSignedIn() && isValidId(notificationId) && isAdmin();
+    }
+
+    // =========================================================================
+    // Collection: /announcements/{announcementId}
+    // =========================================================================
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) && (
+        isAdmin() ||
+        existing().published == true
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.published == true
+      );
+
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'content', 'category', 'pinned', 'published', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // =========================================================================
+    // Collection: /activityLogs/{logId} (Append-Only Audit Trail)
+    // =========================================================================
+    match /activityLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

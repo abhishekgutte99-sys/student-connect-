@@ -1,0 +1,478 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated student or administrator profile with isolated PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "phoneNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "studentIdNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "yearOfStudy": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["google", "phone"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "profileCompleted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "authProvider",
+        "role",
+        "status",
+        "profileCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Verified administrator Firebase UIDs authorized for privileged operations.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "label", "grantedBy", "createdAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student contribution, report, question, or proposal submitted to administration.",
+      "type": "object",
+      "properties": {
+        "submissionCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "studentUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "idea",
+            "suggestion",
+            "complaint",
+            "question",
+            "campus_info",
+            "event_proposal",
+            "technical_issue",
+            "feedback",
+            "other"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 5000
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["private", "public"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "under_review", "approved", "rejected", "resolved", "archived"]
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "imageName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "documentUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "documentName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "replyCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "submissionCode",
+        "studentUid",
+        "studentName",
+        "title",
+        "category",
+        "description",
+        "visibility",
+        "status",
+        "replyCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Reply": {
+      "title": "Reply",
+      "description": "Direct in-app message between administrator and student tied to a submission.",
+      "type": "object",
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["student", "admin"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "submissionId",
+        "studentUid",
+        "authorUid",
+        "authorName",
+        "authorRole",
+        "message",
+        "createdAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification for students and administrators.",
+      "type": "object",
+      "properties": {
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientRole": {
+          "type": "string",
+          "enum": ["student", "admin"]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "submission_received",
+            "admin_reply",
+            "student_reply",
+            "status_changed",
+            "submission_approved",
+            "submission_rejected",
+            "new_submission",
+            "announcement"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "submissionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "recipientUid",
+        "recipientRole",
+        "type",
+        "title",
+        "message",
+        "read",
+        "createdAt"
+      ]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official campus announcement published by administrators.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 5000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["general", "academic", "event", "policy", "urgent"]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "content",
+        "category",
+        "pinned",
+        "published",
+        "authorUid",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only administrator audit log tracking content and account actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "submission_edited",
+            "submission_approved",
+            "submission_rejected",
+            "submission_archived",
+            "submission_status_changed",
+            "submission_deleted",
+            "admin_replied",
+            "announcement_created",
+            "announcement_updated",
+            "announcement_deleted",
+            "user_suspended",
+            "user_reactivated",
+            "admin_added",
+            "admin_removed"
+          ]
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["submission", "announcement", "user", "admin"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "actorUid",
+        "actorName",
+        "action",
+        "targetType",
+        "targetId",
+        "summary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Student and administrator accounts with isolated PII."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Trusted registry of verified administrator Firebase UIDs."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Student contributions, questions, complaints, and proposals."
+    },
+    "/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/Reply" },
+      "description": "Direct student-admin communication thread messages."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app notifications for students and administrators."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Campus announcements authored and published by administrators."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable administrator audit trail."
+    }
+  }
+}

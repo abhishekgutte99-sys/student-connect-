@@ -1,0 +1,6 @@
+{
+  "name": "CampusConnect",
+  "description": "Every Student Has a Voice. A direct student-to-administrator communication, contribution, and campus governance platform backed by Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
